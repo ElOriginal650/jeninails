@@ -1,10 +1,10 @@
 {
-  "name": "JeniNails • Jennifer Álvarez | Uñas en Barquisimeto Centro",
+  "name": "JeniNails • Jenifer Alvarez | Uñas en Barquisimeto Centro",
   "short_name": "JeniNails",
-  "description": "Manicurista profesional en Barquisimeto Centro. Uñas acrílicas, soft gel, base rubber, semipermanente y pedicura.",
+  "description": "Estudio de manicura y pedicura en Barquisimeto Centro por Jenifer Alvarez. Nivelación Rubber, Jelly Tip, Polygel y Pedicura Spa.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#070509",
-  "theme_color": "#FF2E93",
+  "background_color": "#000103",
+  "theme_color": "#168CFF",
   "lang": "es-VE"
 }

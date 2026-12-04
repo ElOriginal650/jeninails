@@ -19,6 +19,8 @@ const fotosReales = [
 const FOTOS_INICIALES = 6;
 let mostrarTodo = false;
 let filtroActual = "todos";
+let fotosVisiblesActuales = [];
+let lightboxIndice = -1;
 
 // Protege píldoras y filtros contra el desbordamiento del haz 520px (.jn-orbit-beam)
 // cuando cambian de estado activo/inactivo.
@@ -67,6 +69,170 @@ function getImgWidth() {
     return window.innerWidth < 640 ? 400 : 560;
 }
 
+// ============================================================================
+// LIGHTBOX MÓVIL-NATIVO PARA INSPECCIONAR CADA DISEÑO EN GRANDE
+// ============================================================================
+function asegurarLightbox() {
+    let modal = document.getElementById("jnLightbox");
+    if (modal) return modal;
+
+    if (!document.getElementById("jn-lightbox-styles")) {
+        const st = document.createElement("style");
+        st.id = "jn-lightbox-styles";
+        st.textContent = `
+            #jnLightbox {
+                position: fixed;
+                inset: 0;
+                z-index: 80;
+                height: 100dvh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 1rem;
+                background: rgba(2, 5, 14, 0.88);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+            #jnLightbox[data-open="true"] {
+                opacity: 1;
+                pointer-events: auto;
+            }
+            #jnLightbox .jn-lb-card {
+                width: 100%;
+                max-width: 420px;
+                border-radius: 1.25rem;
+                background: #060D1E;
+                border: 1px solid rgba(124, 226, 255, 0.22);
+                overflow: hidden;
+                box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+                transform: scale(0.95);
+                opacity: 0;
+                transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+            #jnLightbox[data-open="true"] .jn-lb-card {
+                transform: scale(1);
+                opacity: 1;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #jnLightbox, #jnLightbox .jn-lb-card { transition: none !important; }
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    modal = document.createElement("div");
+    modal.id = "jnLightbox";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "jnLbTitle");
+    modal.setAttribute("data-open", "false");
+    modal.innerHTML = `
+        <div class="jn-lb-card">
+            <div class="relative aspect-square bg-dark-950 overflow-hidden">
+                <img id="jnLbImg" src="" alt="" class="w-full h-full object-cover" decoding="async">
+                <button type="button" id="jnLbClose" aria-label="Cerrar vista previa"
+                    class="pressable absolute top-3 right-3 w-9 h-9 rounded-full bg-dark-950/85 border border-champagne/25 text-ivory flex items-center justify-center text-sm font-semibold">
+                    ✕
+                </button>
+                <button type="button" id="jnLbPrev" aria-label="Diseño anterior"
+                    class="pressable absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-dark-950/80 border border-champagne/20 text-ivory flex items-center justify-center text-base">
+                    ‹
+                </button>
+                <button type="button" id="jnLbNext" aria-label="Siguiente diseño"
+                    class="pressable absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-dark-950/80 border border-champagne/20 text-ivory flex items-center justify-center text-base">
+                    ›
+                </button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="flex items-baseline justify-between gap-3">
+                    <h3 id="jnLbTitle" class="font-display text-base font-semibold text-ivory leading-snug"></h3>
+                    <span id="jnLbPrice" class="font-display text-base font-semibold text-gold tabular-nums shrink-0"></span>
+                </div>
+                <p id="jnLbServ" class="text-xs text-champagne/75"></p>
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" id="jnLbBook"
+                        class="pressable flex-1 py-3 px-4 rounded-xl bg-gold text-dark-950 font-semibold text-xs text-center">
+                        Agendar este diseño
+                    </button>
+                    <button type="button" id="jnLbCancel"
+                        class="pressable py-3 px-4 rounded-xl bg-dark-900 border border-champagne/20 text-champagne text-xs">
+                        Seguir viendo
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", (e) => {
+        if (e.target === modal) cerrarLightbox();
+    });
+    document.getElementById("jnLbClose").addEventListener("click", cerrarLightbox);
+    document.getElementById("jnLbCancel").addEventListener("click", cerrarLightbox);
+    document.getElementById("jnLbPrev").addEventListener("click", () => navegarLightbox(-1));
+    document.getElementById("jnLbNext").addEventListener("click", () => navegarLightbox(1));
+    document.getElementById("jnLbBook").addEventListener("click", () => {
+        const item = fotosVisiblesActuales[lightboxIndice];
+        cerrarLightbox();
+        if (item) seleccionarModelo(item.title, item.serv, item.val);
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (modal.getAttribute("data-open") !== "true") return;
+        if (e.key === "Escape") cerrarLightbox();
+        else if (e.key === "ArrowLeft") navegarLightbox(-1);
+        else if (e.key === "ArrowRight") navegarLightbox(1);
+    });
+
+    return modal;
+}
+
+function pintarLightbox(idx) {
+    const item = fotosVisiblesActuales[idx];
+    if (!item) return;
+    lightboxIndice = idx;
+    const imgEl = document.getElementById("jnLbImg");
+    const titleEl = document.getElementById("jnLbTitle");
+    const priceEl = document.getElementById("jnLbPrice");
+    const servEl = document.getElementById("jnLbServ");
+
+    const hiRes = item.src ? item.src : `https://lh3.googleusercontent.com/d/${item.id}=w900`;
+    const fallback = item.src ? "" : `https://drive.google.com/thumbnail?id=${item.id}&sz=w900`;
+    if (imgEl) {
+        imgEl.onerror = fallback ? function () { this.onerror = null; this.src = fallback; } : null;
+        imgEl.src = hiRes;
+        imgEl.alt = `${item.title} por JeniNails`;
+    }
+    if (titleEl) titleEl.textContent = item.title;
+    if (priceEl) priceEl.textContent = item.precio;
+    if (servEl) servEl.textContent = `${item.serv} · Barquisimeto Centro`;
+}
+
+function abrirLightbox(idx) {
+    const modal = asegurarLightbox();
+    pintarLightbox(idx);
+    modal.setAttribute("data-open", "true");
+    document.body.style.overflow = "hidden";
+    const closeBtn = document.getElementById("jnLbClose");
+    if (closeBtn) closeBtn.focus();
+}
+
+function cerrarLightbox() {
+    const modal = document.getElementById("jnLightbox");
+    if (!modal) return;
+    modal.setAttribute("data-open", "false");
+    document.body.style.overflow = "";
+}
+
+function navegarLightbox(delta) {
+    if (!fotosVisiblesActuales.length) return;
+    const next = (lightboxIndice + delta + fotosVisiblesActuales.length) % fotosVisiblesActuales.length;
+    pintarLightbox(next);
+}
+
 function renderizarGaleria(filtro = "todos") {
     filtroActual = filtro;
     const grid = document.getElementById("galeriaGrid");
@@ -77,17 +243,28 @@ function renderizarGaleria(filtro = "todos") {
     const filtradas = filtro === "todos" ? fotosReales : fotosReales.filter(f => f.cat === filtro);
     const limite = (filtro === "todos" && !mostrarTodo) ? FOTOS_INICIALES : filtradas.length;
     const visibles = filtradas.slice(0, limite);
+    fotosVisiblesActuales = visibles;
     const imgW = getImgWidth();
 
     const frag = document.createDocumentFragment();
-    visibles.forEach(f => {
+    visibles.forEach((f, idx) => {
         const card = document.createElement("article");
         card.className = "photo-card pressable group cursor-pointer flex flex-col";
-        card.onclick = () => seleccionarModelo(f.title, f.serv, f.val);
+        card.setAttribute("tabindex", "0");
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-label", `Ver diseño ${f.title} (${f.precio})`);
+        card.onclick = () => abrirLightbox(idx);
+        card.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                abrirLightbox(idx);
+            }
+        };
 
         const imgSrc = f.src ? f.src : `https://lh3.googleusercontent.com/d/${f.id}=w${imgW}`;
         const imgFallback = f.src ? "" : `onerror="this.onerror=null; this.src='https://drive.google.com/thumbnail?id=${f.id}&sz=w${imgW}';"`;
         const nuevoTag = f.nuevo ? '<span class="text-[10px] uppercase tracking-[0.16em] text-gold font-semibold mr-1.5">Nuevo ·</span>' : '';
+        const loadAttr = idx < 2 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
 
         card.innerHTML = `
             <div class="aspect-square rounded-2xl overflow-hidden bg-dark-900 border border-champagne/10">
@@ -95,7 +272,7 @@ function renderizarGaleria(filtro = "todos") {
                      ${imgFallback}
                      alt="${f.title} por JeniNails"
                      width="320" height="320"
-                     loading="lazy" decoding="async"
+                     ${loadAttr} decoding="async"
                      class="w-full h-full object-cover">
             </div>
             <div class="pt-3 flex items-baseline justify-between gap-2">
