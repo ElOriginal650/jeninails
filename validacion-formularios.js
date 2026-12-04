@@ -1,15 +1,7 @@
 /**
  * @file validacion-formularios.js
- * @description Motor modular de validación, integridad de datos y micro-interacciones
- * para el formulario de reservas (#citaForm) de JeniNails (ElOriginal650/jeninails).
- *
- * Incluye:
- *  - Validación estricta de los 9 campos (servicio, fecha, turno, nombre, diseño y 4 extras).
- *  - Listas blancas inmutables (Object.freeze) y recálculo íntegro del total.
- *  - Sanitización contra HTML/XSS, caracteres de control y enlaces spam.
- *  - Interacciones móviles nativas (390px): barra de progreso de pasos, contador
- *    en vivo para diseño, pulso en #totalMonto, micro-shake en errores, toast
- *    flotante no intrusivo, háptica sutil y confirmación visual al abrir WhatsApp.
+ * @description Motor modular de validación, integridad de datos, pulido móvil-nativo
+ * (Emil Kowalski baseline) y micro-interacciones para JeniNails (ElOriginal650/jeninails).
  */
 
 (function (root, factory) {
@@ -21,11 +13,6 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  // ============================================================================
-  // 1. ESQUEMAS INMUTABLES (FUENTE DE VERDAD)
-  // ============================================================================
-
-  /** @type {Readonly<Record<string, number>>} */
   const CATALOGO_SERVICIOS = Object.freeze({
     "Manicura Semipermanente": 6,
     "Pedicura Spa en Cualquier Color": 6,
@@ -37,13 +24,11 @@
     "Combo Dúo Jelly Tip + Pedi Spa": 13,
   });
 
-  /** @type {ReadonlyArray<string>} */
   const TURNOS_PERMITIDOS = Object.freeze([
     "Mañana (9:00 AM - 1:00 PM)",
     "Tarde (2:00 PM - 6:00 PM)",
   ]);
 
-  /** @type {Readonly<Record<string, Readonly<{ id: string, label: string, precio: number }>>>} */
   const CATALOGO_EXTRAS = Object.freeze({
     extraCatEye: Object.freeze({
       id: "extraCatEye",
@@ -67,10 +52,8 @@
     }),
   });
 
-  /** Días laborales permitidos: Domingo (0), Viernes (5), Sábado (6) */
   const DIAS_LABORALES = Object.freeze([0, 5, 6]);
 
-  /** Reglas de límites y patrones */
   const REGLAS = Object.freeze({
     NOMBRE_MIN: 2,
     NOMBRE_MAX: 60,
@@ -83,15 +66,6 @@
     MAX_DIAS_ANTICIPACION: 90,
   });
 
-  // ============================================================================
-  // 2. UTILIDADES DE SANITIZACIÓN Y FECHAS
-  // ============================================================================
-
-  /**
-   * Limpia caracteres de control, etiquetas HTML y espacios redundantes.
-   * @param {unknown} valor
-   * @returns {string}
-   */
   function sanitizarTexto(valor) {
     if (typeof valor !== "string") return "";
     return valor
@@ -101,11 +75,6 @@
       .trim();
   }
 
-  /**
-   * Parsea una fecha ISO (YYYY-MM-DD) validando que exista en el calendario real.
-   * @param {string} iso
-   * @returns {Date | null}
-   */
   function parsearFechaISOSegura(iso) {
     if (typeof iso !== "string") return null;
     const match = REGLAS.ISO_DATE_REGEX.exec(iso.trim());
@@ -127,38 +96,16 @@
     return fecha;
   }
 
-  /**
-   * Normaliza una fecha de referencia a medianoche local (00:00:00).
-   * @param {Date} [fechaBase]
-   * @returns {Date}
-   */
   function normalizarHoy(fechaBase) {
     const hoy = fechaBase ? new Date(fechaBase.getTime()) : new Date();
     hoy.setHours(0, 0, 0, 0);
     return hoy;
   }
 
-  /**
-   * Crea un resultado estándar de validación.
-   * @template T
-   * @param {boolean} valido
-   * @param {T} valor
-   * @param {string | null} error
-   * @returns {{ valido: boolean, valor: T, error: string | null }}
-   */
   function resultado(valido, valor, error = null) {
     return Object.freeze({ valido, valor, error });
   }
 
-  // ============================================================================
-  // 3. VALIDADORES POR CAMPO (FUNCIONES PURAS)
-  // ============================================================================
-
-  /**
-   * Campo 1: Servicio (#servicioSelect / #servicioPills)
-   * @param {string} servicioNombre
-   * @param {number | string} [precioReportado]
-   */
   function validarServicio(servicioNombre, precioReportado) {
     const nombreLimpio = sanitizarTexto(servicioNombre);
     if (!nombreLimpio) {
@@ -189,11 +136,6 @@
     );
   }
 
-  /**
-   * Campo 2: Fecha de cita (#fechaCita / #weekendPills)
-   * @param {string} fechaISO
-   * @param {Date} [fechaReferencia]
-   */
   function validarFecha(fechaISO, fechaReferencia) {
     const limpia = typeof fechaISO === "string" ? fechaISO.trim() : "";
     if (!limpia) {
@@ -231,10 +173,6 @@
     return resultado(true, limpia, null);
   }
 
-  /**
-   * Campo 3: Turno (#horaCita / #turnoPills)
-   * @param {string} turno
-   */
   function validarTurno(turno) {
     const limpio = sanitizarTexto(turno);
     if (!limpio || !TURNOS_PERMITIDOS.includes(limpio)) {
@@ -243,10 +181,6 @@
     return resultado(true, limpio, null);
   }
 
-  /**
-   * Campo 4: Nombre de la clienta (#nombreCliente)
-   * @param {string} nombre
-   */
   function validarNombre(nombre) {
     const limpio = sanitizarTexto(nombre);
     if (!limpio) {
@@ -279,10 +213,6 @@
     return resultado(true, limpio, null);
   }
 
-  /**
-   * Campo 5: Idea o modelo de diseño (#disenoIdea) — Opcional
-   * @param {string} diseno
-   */
   function validarDiseno(diseno) {
     const limpio = sanitizarTexto(diseno);
     if (!limpio) {
@@ -305,10 +235,6 @@
     return resultado(true, limpio, null);
   }
 
-  /**
-   * Campos 6–9: Extras (#extraCatEye, #extraFrancesa, #extraRetiro, #extraCristales)
-   * @param {Record<string, boolean>} seleccionExtras
-   */
   function validarExtras(seleccionExtras) {
     if (!seleccionExtras || typeof seleccionExtras !== "object") {
       return resultado(false, null, "Formato inválido en la selección de extras.");
@@ -341,11 +267,6 @@
     );
   }
 
-  /**
-   * Calcula el progreso de los 4 pasos obligatorios del formulario (para feedback visual).
-   * @param {object} payload
-   * @param {Date} [fechaReferencia]
-   */
   function calcularProgresoCita(payload, fechaReferencia) {
     const pasos = Object.freeze({
       servicio: validarServicio(payload.servicioNombre, payload.servicioPrecio).valido,
@@ -365,9 +286,6 @@
     });
   }
 
-  /**
-   * Validación integral del formulario completo #citaForm.
-   */
   function validarFormularioCita(payload, fechaReferencia) {
     const errores = {};
 
@@ -416,11 +334,6 @@
     });
   }
 
-  // ============================================================================
-  // 4. CAPA DE MICRO-INTERACCIONES Y UX MÓVIL (SUB-300MS, CERO RUIDO)
-  // ============================================================================
-
-  /** Dispara vibración háptica suave en dispositivos compatibles */
   function vibrar(patron) {
     try {
       if (
@@ -432,12 +345,9 @@
       ) {
         navigator.vibrate(patron);
       }
-    } catch (_) {
-      // Silencioso en navegadores sin soporte háptico
-    }
+    } catch (_) {}
   }
 
-  /** Inyecta estilos mínimos para animaciones de feedback (respetando reduced-motion) */
   function inyectarEstilosInteraccion() {
     if (typeof document === "undefined" || document.getElementById("jn-validacion-styles")) {
       return;
@@ -445,6 +355,40 @@
     const style = document.createElement("style");
     style.id = "jn-validacion-styles";
     style.textContent = `
+      :root {
+        --jn-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      html, body {
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
+      }
+      button, a, summary, input, select {
+        touch-action: manipulation;
+      }
+      .pressable {
+        transition: transform 160ms var(--jn-ease-out);
+      }
+      .pressable:active {
+        transform: scale(0.97);
+      }
+      button:focus-visible, a:focus-visible, summary:focus-visible,
+      input:focus-visible, select:focus-visible, [tabindex="0"]:focus-visible {
+        outline: 2px solid #7CE2FF !important;
+        outline-offset: 2px !important;
+      }
+      @media (max-width: 767px) {
+        #citaForm input[type="text"],
+        #citaForm input[type="date"],
+        #citaForm select {
+          font-size: 16px !important;
+        }
+      }
+      @media (hover: none) {
+        .photo-card:hover h4,
+        .filter-btn:hover {
+          color: inherit;
+        }
+      }
       @keyframes jn-shake {
         0%, 100% { transform: translateX(0); }
         20% { transform: translateX(-5px); }
@@ -458,36 +402,42 @@
         100% { transform: scale(1); }
       }
       .jn-shake {
-        animation: jn-shake 240ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+        animation: jn-shake 220ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
       }
       .jn-pop {
-        animation: jn-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        animation: jn-pop 200ms var(--jn-ease-out);
+      }
+      #jnProgresoBar {
+        width: 100%;
+        transform-origin: left center;
+        transform: scaleX(0.75);
+        transition: transform 220ms var(--jn-ease-out);
+        will-change: transform;
       }
       .jn-toast {
         position: fixed;
         left: 50%;
         bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5rem);
-        transform: translate(-50%, 16px);
+        transform: translate(-50%, 14px) scale(0.96);
         opacity: 0;
         pointer-events: none;
         z-index: 60;
         max-width: min(92vw, 360px);
-        transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        transition: opacity 180ms var(--jn-ease-out), transform 220ms var(--jn-ease-out);
       }
       .jn-toast[data-visible="true"] {
         opacity: 1;
-        transform: translate(-50%, 0);
+        transform: translate(-50%, 0) scale(1);
         pointer-events: auto;
       }
       @media (prefers-reduced-motion: reduce) {
         .jn-shake, .jn-pop { animation: none !important; }
-        .jn-toast { transition: none !important; }
+        .jn-toast, .pressable, #jnProgresoBar { transition: none !important; }
       }
     `;
     document.head.appendChild(style);
   }
 
-  /** Activa una animación CSS de un solo disparo en un elemento */
   function dispararAnimacion(el, clase) {
     if (!el) return;
     el.classList.remove(clase);
@@ -495,7 +445,6 @@
     el.classList.add(clase);
   }
 
-  /** Crea y gestiona un toast flotante elegante */
   function crearControladorToast() {
     let toastEl = document.getElementById("jnValidacionToast");
     if (!toastEl) {
@@ -527,11 +476,6 @@
     };
   }
 
-  /**
-   * Crea o reutiliza un contenedor accesible de mensaje debajo de un campo.
-   * @param {HTMLElement} inputEl
-   * @param {string} msgId
-   */
   function obtenerOCrearMensajeEl(inputEl, msgId) {
     let el = document.getElementById(msgId);
     if (!el) {
@@ -545,12 +489,6 @@
     return el;
   }
 
-  /**
-   * Aplica feedback visual (error, válido o neutro) y ARIA a un campo.
-   * @param {HTMLElement | null} inputEl
-   * @param {string} msgId
-   * @param {{ estado: 'error' | 'ok' | 'neutro', texto?: string | null, shake?: boolean }} opciones
-   */
   function aplicarEstadoCampo(inputEl, msgId, opciones) {
     if (!inputEl) return;
     const msgEl = obtenerOCrearMensajeEl(inputEl, msgId);
@@ -585,9 +523,20 @@
     }
   }
 
-  // ============================================================================
-  // 5. INTEGRACIÓN DOM COMPLETA PARA #citaForm
-  // ============================================================================
+  function sincronizarTarjetaComboDuo() {
+    const secServicios = document.getElementById("servicios");
+    if (!secServicios) return;
+    secServicios.querySelectorAll("article, div").forEach((card) => {
+      const txt = card.textContent || "";
+      if (/Combo Dúo/i.test(txt) && card.children.length <= 4) {
+        card.querySelectorAll("span").forEach((sp) => {
+          if (sp.textContent && sp.textContent.trim() === "$11") {
+            sp.textContent = "Desde $10";
+          }
+        });
+      }
+    });
+  }
 
   function initValidacionJeniNails() {
     if (typeof document === "undefined") return;
@@ -598,20 +547,18 @@
     form.noValidate = true;
 
     inyectarEstilosInteraccion();
+    sincronizarTarjetaComboDuo();
     const mostrarToast = crearControladorToast();
 
-    const selectEl = /** @type {HTMLSelectElement | null} */ (document.getElementById("servicioSelect"));
-    const fechaEl = /** @type {HTMLInputElement | null} */ (document.getElementById("fechaCita"));
-    const horaEl = /** @type {HTMLInputElement | null} */ (document.getElementById("horaCita"));
-    const nombreEl = /** @type {HTMLInputElement | null} */ (document.getElementById("nombreCliente"));
-    const disenoEl = /** @type {HTMLInputElement | null} */ (document.getElementById("disenoIdea"));
+    const selectEl = document.getElementById("servicioSelect");
+    const fechaEl = document.getElementById("fechaCita");
+    const horaEl = document.getElementById("horaCita");
+    const nombreEl = document.getElementById("nombreCliente");
+    const disenoEl = document.getElementById("disenoIdea");
     const totalEl = document.getElementById("totalMonto");
     const fechaAvisoEl = document.getElementById("fechaAviso");
-    const submitBtn = /** @type {HTMLButtonElement | null} */ (
-      form.querySelector('button[type="submit"]')
-    );
+    const submitBtn = form.querySelector('button[type="submit"]');
 
-    // 5.1 Barra sutil de progreso de pasos en la cabecera del formulario
     let barraWrap = document.getElementById("jnProgresoWrap");
     if (!barraWrap) {
       barraWrap = document.createElement("div");
@@ -619,11 +566,11 @@
       barraWrap.className = "space-y-1.5 pb-1";
       barraWrap.innerHTML = `
         <div class="flex items-center justify-between text-[11px] text-champagne/75">
-          <span id="jnProgresoTexto">Paso 3 de 4 completados</span>
+          <span id="jnProgresoTexto">3 de 4 pasos listos</span>
           <span id="jnExtrasResumen" class="text-gold/90 font-medium"></span>
         </div>
         <div class="w-full h-1 rounded-full bg-champagne/10 overflow-hidden">
-          <div id="jnProgresoBar" class="h-full bg-gold transition-all duration-200 ease-out rounded-full" style="width: 75%"></div>
+          <div id="jnProgresoBar" class="h-full bg-gold rounded-full"></div>
         </div>
       `;
       form.insertAdjacentElement("afterbegin", barraWrap);
@@ -632,17 +579,29 @@
     const extrasResumenEl = document.getElementById("jnExtrasResumen");
     const progresoBarEl = document.getElementById("jnProgresoBar");
 
-    // 5.2 Contador de caracteres en vivo para #disenoIdea
     let disenoContadorEl = document.getElementById("jnDisenoContador");
-    if (disenoEl && !disenoContadorEl) {
-      disenoContadorEl = document.createElement("div");
-      disenoContadorEl.id = "jnDisenoContador";
-      disenoContadorEl.className = "text-[10px] text-champagne/55 text-right mt-1 tabular-nums";
-      disenoContadorEl.textContent = `0 / ${REGLAS.DISENO_MAX}`;
-      disenoEl.insertAdjacentElement("afterend", disenoContadorEl);
+    if (disenoEl) {
+      if (!disenoEl.getAttribute("aria-label")) {
+        disenoEl.setAttribute("aria-label", "Diseño o idea para tus uñas (opcional)");
+      }
+      if (!disenoContadorEl) {
+        disenoContadorEl = document.createElement("div");
+        disenoContadorEl.id = "jnDisenoContador";
+        disenoContadorEl.className = "text-[10px] text-champagne/55 text-right mt-1 tabular-nums";
+        disenoContadorEl.textContent = `0 / ${REGLAS.DISENO_MAX}`;
+        disenoEl.insertAdjacentElement("afterend", disenoContadorEl);
+      }
     }
 
-    // 5.3 Refuerzo de atributos HTML5 sin romper estilos
+    if (submitBtn && !document.getElementById("jnPoliticaCita")) {
+      const politica = document.createElement("p");
+      politica.id = "jnPoliticaCita";
+      politica.className = "text-[11px] text-champagne/65 text-center leading-relaxed pt-1";
+      politica.textContent =
+        "Atención Vie–Dom previa cita · Tolerancia de 15 min · Efectivo $, Pago Móvil BCV y Binance Pay.";
+      submitBtn.insertAdjacentElement("afterend", politica);
+    }
+
     if (nombreEl) {
       nombreEl.minLength = REGLAS.NOMBRE_MIN;
       nombreEl.maxLength = REGLAS.NOMBRE_MAX;
@@ -664,7 +623,7 @@
     const leerExtrasDOM = () => {
       const estado = {};
       for (const id of Object.keys(CATALOGO_EXTRAS)) {
-        const cb = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+        const cb = document.getElementById(id);
         if (cb) {
           const precioOficial = String(CATALOGO_EXTRAS[id].precio);
           if (cb.value !== precioOficial) cb.value = precioOficial;
@@ -696,7 +655,6 @@
 
     let ultimoTotal = totalEl ? totalEl.textContent : "";
 
-    /** Actualiza barra de progreso, contador de extras y pulso de #totalMonto */
     const actualizarUIProgreso = (animarTotal = false) => {
       const payload = leerPayloadDOM();
       const prog = calcularProgresoCita(payload);
@@ -704,7 +662,7 @@
       const rExtras = validarExtras(payload.extras);
 
       if (progresoBarEl) {
-        progresoBarEl.style.width = `${prog.porcentaje}%`;
+        progresoBarEl.style.transform = `scaleX(${prog.porcentaje / 100})`;
       }
       if (progresoTextoEl) {
         progresoTextoEl.textContent = prog.listoParaEnviar
@@ -730,7 +688,6 @@
       }
     };
 
-    // 5.4 Listeners interactivos en tiempo real
     if (nombreEl) {
       let tocado = false;
       const evaluarNombre = (mostrarOk = true) => {
@@ -800,9 +757,8 @@
       });
     }
 
-    // Reacciona a clics en píldoras de servicio, fecha, turno y checkboxes de extras
     form.addEventListener("click", (e) => {
-      const target = /** @type {HTMLElement | null} */ (e.target);
+      const target = e.target;
       if (!target) return;
       if (target.closest(".serv-pill") || target.closest(".custom-check")) {
         setTimeout(() => actualizarUIProgreso(true), 0);
@@ -813,13 +769,12 @@
     });
 
     form.addEventListener("change", (e) => {
-      const target = /** @type {HTMLElement | null} */ (e.target);
+      const target = e.target;
       if (target && (target.id === "servicioSelect" || target.classList.contains("custom-check"))) {
         actualizarUIProgreso(true);
       }
     });
 
-    // 5.5 Intercepción del submit en fase de captura ANTES del onsubmit inline
     form.addEventListener(
       "submit",
       function (event) {
@@ -867,9 +822,7 @@
             fechaEl.focus();
             fechaEl.scrollIntoView({ behavior: "smooth", block: "center" });
           } else if (reporte.errores.disenoIdea && disenoEl) {
-            const details = /** @type {HTMLDetailsElement | null} */ (
-              document.getElementById("extrasDetails")
-            );
+            const details = document.getElementById("extrasDetails");
             if (details) details.open = true;
             disenoEl.focus();
             disenoEl.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -877,12 +830,10 @@
           return false;
         }
 
-        // Sincroniza datos sanitizados y total íntegro antes de enviarWhatsApp()
         if (nombreEl) nombreEl.value = reporte.datosLimpios.nombre;
         if (disenoEl) disenoEl.value = reporte.datosLimpios.diseno;
         if (totalEl) totalEl.textContent = reporte.datosLimpios.totalFormateado;
 
-        // Feedback visual y háptico de confirmación al abrir WhatsApp
         vibrar([12, 24, 12]);
         mostrarToast(
           `✓ Cita verificada (${reporte.datosLimpios.totalFormateado}) · Abriendo WhatsApp...`,
@@ -904,7 +855,6 @@
       true
     );
 
-    // Inicialización de progreso tras renderWeekendPills()
     setTimeout(() => actualizarUIProgreso(false), 60);
   }
 
