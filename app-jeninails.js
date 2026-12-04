@@ -20,6 +20,47 @@ const FOTOS_INICIALES = 6;
 let mostrarTodo = false;
 let filtroActual = "todos";
 
+// Protege píldoras y filtros contra el desbordamiento del haz 520px (.jn-orbit-beam)
+// cuando cambian de estado activo/inactivo.
+function limpiarOrbitasEnPills() {
+    if (!document.getElementById("jn-pill-guard-styles")) {
+        const st = document.createElement("style");
+        st.id = "jn-pill-guard-styles";
+        st.textContent = `
+            .filter-btn, .serv-pill, .wk-pill, .turno-pill {
+                position: relative !important;
+                overflow: hidden !important;
+            }
+            .filter-btn::before, .filter-btn::after,
+            .serv-pill::before, .serv-pill::after,
+            .wk-pill::before, .wk-pill::after,
+            .turno-pill::before, .turno-pill::after {
+                content: none !important;
+                display: none !important;
+            }
+            .filter-btn > .jn-orbit-beam, .filter-btn > .jn-orbit-inner,
+            .serv-pill > .jn-orbit-beam, .serv-pill > .jn-orbit-inner,
+            .wk-pill > .jn-orbit-beam, .wk-pill > .jn-orbit-inner,
+            .turno-pill > .jn-orbit-beam, .turno-pill > .jn-orbit-inner {
+                display: none !important;
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    document.querySelectorAll(".filter-btn, .serv-pill, .wk-pill, .turno-pill").forEach(btn => {
+        btn.classList.remove("jn-orbit-cta");
+        btn.querySelectorAll(":scope > .jn-orbit-beam, :scope > .jn-orbit-inner").forEach(n => n.remove());
+        const label = btn.querySelector(":scope > .jn-orbit-label");
+        if (label) {
+            while (label.firstChild) {
+                btn.insertBefore(label.firstChild, label);
+            }
+            label.remove();
+        }
+    });
+}
+
 function getImgWidth() {
     const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (conn && (conn.saveData || /2g|3g/.test(conn.effectiveType || ""))) return 320;
@@ -86,6 +127,7 @@ function mostrarTodasLasFotos() {
 }
 
 function filtrarGaleria(cat, btnEl) {
+    limpiarOrbitasEnPills();
     document.querySelectorAll(".filter-btn").forEach(b => {
         b.className = "filter-btn pressable px-3.5 py-2 rounded-full bg-dark-900/80 text-champagne/85 border border-champagne/15 hover:border-gold/50";
     });
@@ -170,6 +212,7 @@ function renderWeekendPills() {
 }
 
 function elegirWeekendPill(btnEl) {
+    limpiarOrbitasEnPills();
     document.querySelectorAll(".wk-pill").forEach(b => {
         b.className = "wk-pill pressable py-3 px-2 rounded-xl bg-dark-950/85 border border-champagne/15 text-center";
     });
@@ -187,6 +230,7 @@ function toggleOtraFecha() {
 }
 
 function validarFinDeSemana(inputEl) {
+    limpiarOrbitasEnPills();
     const aviso = document.getElementById("fechaAviso");
     if (!inputEl || !inputEl.value) return true;
     const p = inputEl.value.split("-").map(Number);
@@ -213,6 +257,7 @@ function validarFinDeSemana(inputEl) {
 }
 
 function sincronizarServicioPills(servicioNombre) {
+    limpiarOrbitasEnPills();
     const select = document.getElementById("servicioSelect");
     for (let i = 0; i < select.options.length; i++) {
         if (select.options[i].dataset.name === servicioNombre || select.options[i].dataset.name.includes(servicioNombre)) {
@@ -236,6 +281,7 @@ function elegirServicioPill(btnEl) {
 }
 
 function elegirTurnoPill(btnEl) {
+    limpiarOrbitasEnPills();
     document.querySelectorAll(".turno-pill").forEach(b => {
         b.className = "turno-pill pressable py-3 px-3.5 rounded-xl bg-dark-950/85 border border-champagne/15 text-center text-xs";
     });
@@ -384,17 +430,71 @@ function descargarQR() {
     }
 }
 
-function compartirEnlace() {
-    if (navigator.share) {
-        navigator.share({
-            title: "JeniNails Atelier ✦ Uñas de Lujo en Barquisimeto",
-            text: "Polygel, Jelly Tip, Nivelación Rubber y Ojo de Gato 4D en Barquisimeto Centro (Vie–Dom previa cita).",
-            url: "https://jeninails.vercel.app/?ref=share"
-        }).catch(() => {});
-    } else if (navigator.clipboard) {
-        navigator.clipboard.writeText("https://jeninails.vercel.app/?ref=share");
-        alert("Enlace copiado al portapapeles.");
+function mostrarFeedbackCompartir(mensaje) {
+    const btn = document.querySelector('button[onclick*="compartirEnlace"]');
+    if (btn && btn.dataset.copiando !== "true") {
+        const original = btn.innerHTML;
+        btn.dataset.copiando = "true";
+        btn.textContent = mensaje;
+        setTimeout(() => {
+            btn.innerHTML = original;
+            btn.dataset.copiando = "false";
+        }, 2200);
     }
+}
+
+async function copiarEnlaceSeguro(url) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+            await navigator.clipboard.writeText(url);
+            mostrarFeedbackCompartir("✓ Enlace copiado");
+            return true;
+        } catch (_) {
+            // Continúa al respaldo de textarea
+        }
+    }
+    try {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        mostrarFeedbackCompartir("✓ Enlace copiado");
+        return true;
+    } catch (_) {
+        mostrarFeedbackCompartir("jeninails.vercel.app");
+        return false;
+    }
+}
+
+async function compartirEnlace() {
+    const shareUrl = "https://jeninails.vercel.app/?ref=share";
+    if (navigator.share) {
+        try {
+            await navigator.share({
+                title: "JeniNails Atelier ✦ Uñas de Lujo en Barquisimeto",
+                text: "Polygel, Jelly Tip, Nivelación Rubber y Ojo de Gato 4D en Barquisimeto Centro (Vie–Dom previa cita).",
+                url: shareUrl
+            });
+            return;
+        } catch (err) {
+            if (err && err.name === "AbortError") return;
+        }
+    }
+    await copiarEnlaceSeguro(shareUrl);
+}
+
+function cargarValidadorFormularios() {
+    if (window.JeniNailsValidator || document.getElementById("jn-validacion-script")) return;
+    const s = document.createElement("script");
+    s.id = "jn-validacion-script";
+    s.src = "/validacion-formularios.js";
+    s.defer = true;
+    document.head.appendChild(s);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -402,6 +502,9 @@ document.addEventListener("DOMContentLoaded", () => {
     renderWeekendPills();
     calcularTotal();
     initScrollReveals();
+    limpiarOrbitasEnPills();
+    setTimeout(limpiarOrbitasEnPills, 120);
+    cargarValidadorFormularios();
 
     const yearEl = document.getElementById("currentYear");
     if (yearEl) yearEl.innerText = new Date().getFullYear();
